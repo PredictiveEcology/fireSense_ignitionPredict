@@ -1,7 +1,7 @@
 ---
 title: "fireSense_ignitionPredict Manual"
-subtitle: "v.1.2.0.9010"
-date: "Last updated: 2026-11-26"
+subtitle: "v.1.2.0.9011"
+date: "Last updated: 2026-11-30"
 output:
   bookdown::html_document2:
     toc: true

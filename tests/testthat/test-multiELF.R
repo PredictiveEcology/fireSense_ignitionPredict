@@ -130,3 +130,13 @@ test_that("the ELF assignment (raster post-process) runs once per prediction, wi
   o$fireSense_IgnitionFittedList$A$modelList$yearClimate <- list(variable = "MDC", center = 100, scale = 10, beta = 0.5, norm = 1)
   expect_identical(calls(o), 1L)
 })
+
+test_that("each ELF's field multiplies its own pixels' ignitions", {
+  o <- multiInputs()
+  o$fireSense_IgnitionFittedList$A$modelList$spatialField <- toyField(1:4, rep(log(3), 4))
+  o$fireSense_IgnitionFittedList$B$modelList$spatialField <- toyField(1:4, rep(log(0.5), 4))
+  expect_equal(probVals(toyIgRun(o))[, "ignitionProb"], c(2 * 3, 5 * 0.5, 2 * 3, 5 * 0.5))
+  ## an ELF without a field is as before
+  o$fireSense_IgnitionFittedList$B$modelList$spatialField <- NULL
+  expect_equal(probVals(toyIgRun(o))[, "ignitionProb"], c(6, 5, 6, 5))
+})

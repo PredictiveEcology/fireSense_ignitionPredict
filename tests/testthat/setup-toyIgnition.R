@@ -115,3 +115,9 @@ evOf <- function(dt, type) {
   df <- as.data.frame(dt)
   df[df$moduleName == "fireSense_ignitionPredict" & df$eventType == type, , drop = FALSE]
 }
+
+## The spatial field of a fit (fireSenseUtils::fitSpatialField()'s plain list): `f` at the cells `pixelID` of `grid`
+toyField <- function(pixelID = 1:3, f = log(c(2, 0.5, 3)), grid = toyCoarse())
+  list(k = 30, kRequested = 30, edf = 5, grid = list(ncol = terra::ncol(grid), nrow = terra::nrow(grid),
+                                                     extent = as.vector(terra::ext(grid)), crs = terra::crs(grid)),
+       pixelID = pixelID, f = f)

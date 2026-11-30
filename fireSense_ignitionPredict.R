@@ -20,7 +20,7 @@ defineModule(sim, list(
     "data.table", "magrittr", "terra", "xgboost (>= 3.0.0)",
     "PredictiveEcology/SpaDES.core@development (>= 3.0.4)",
     "PredictiveEcology/reproducible@development",
-    "PredictiveEcology/fireSenseUtils@development (>= 0.2.3.9195)" # 9195: fireSenseUtils#264 (yearClimateMultiplier() reads the logistic term, logisticYearCurve()); TODO change if another fireSenseUtils PR merges before #264; 9194: annualYearWeights(), standardiseYearClimate() (#263); 9184: yearClimateMeans(covariates, variable) unweighted, yearClimateMultiplier() norm; 9182: yearClimateColumn(), yearClimateMultiplier(); 9177: storedFitProblem(); 9168: foldModels(), foldMeanPrediction()
+    "PredictiveEcology/fireSenseUtils@development (>= 0.2.3.9199)" # 9199: the fireSenseUtils PR that adds spatialFieldFactor() (TODO set to the version its merge is bumped to); 9195: fireSenseUtils#264 (yearClimateMultiplier() reads the logistic term, logisticYearCurve()); TODO change if another fireSenseUtils PR merges before #264; 9194: annualYearWeights(), standardiseYearClimate() (#263); 9184: yearClimateMeans(covariates, variable) unweighted, yearClimateMultiplier() norm; 9182: yearClimateColumn(), yearClimateMultiplier(); 9177: storedFitProblem(); 9168: foldModels(), foldMeanPrediction()
   ),
   loadOrder = list(after = "fireSense_dataPrepPredict"),
   parameters = bindrows(
@@ -146,7 +146,9 @@ doEvent.fireSense_ignitionPredict <- function(sim, eventTime, eventType, debug =
 #' pixel with covariates (`fireSenseUtils::foldMeanPrediction()`), and gives each pixel its fits' year-effect sd
 #' (`yearSDOf()`) and, when they have one, their fitted effect of this year (`yearEffectOf()`). A fit with a year
 #' climate term (`modelList$yearClimate`, `fireSense_ignitionFit`'s `ignitionYearClimate` and `escapeYearClimate`) has its
-#' expected ignitions, or escapes, multiplied by `yearClimateMultiplierOf()`, the same year's mean for both. Nothing is
+#' expected ignitions, or escapes, multiplied by `yearClimateMultiplierOf()`, the same year's mean for both, and a fit
+#' with a spatial field (`modelList$spatialField`, `fireSense_ignitionFit`'s `spatialField = "twoStage"`) has its expected
+#' ignitions multiplied by `exp(f)` of the pixel (`spatialFieldFactorOf()`). Nothing is
 #' drawn: `fireSense_burn` draws ignitions and escapes from these means,
 #' with the distribution named in `fireSense_IgAndEscapeDistribution`.
 #'
@@ -189,7 +191,8 @@ IgnitionPredictRun <- function(sim) {
     covsIgn <- if (rescaleVars) scaleAsFit(covsHere, f$ign$scaleData, "fireSense_IgnitionFitted") else covsHere
     covsEsc <- if (rescaleVars) scaleAsFit(covsHere, f$esc$scaleData, "fireSense_EscapeFitted") else covsHere
     ## `covariates` of `yearClimateMultiplierOf()` is read only by a fit with a term (lazy), the same year mean for both
-    predsIgns[f$rows] <- fireSenseUtils::foldMeanPrediction(f$ign, covsIgn) * yearClimateMultiplierOf(f$ign, igCovAll[f$allRows])
+    predsIgns[f$rows] <- fireSenseUtils::foldMeanPrediction(f$ign, covsIgn) * yearClimateMultiplierOf(f$ign, igCovAll[f$allRows]) *
+      spatialFieldFactorOf(f$ign, f$elf, sim$ignitionFitRTM)[igCov$pixelID[f$rows]]
     predsEscs[f$rows] <- fireSenseUtils::foldMeanPrediction(f$esc, covsEsc) * yearClimateMultiplierOf(f$esc, igCovAll[f$allRows])
     sdIgns[f$rows] <- yearSDOf(f$ign)
     sdEscs[f$rows] <- yearSDOf(f$esc)
@@ -331,6 +334,27 @@ stopIfStoredFitsProblem <- function(fits, covariates) {
 yearSDOf <- function(fit) {
   sd <- fit$modelList$yearSD
   if (is.null(sd)) 0 else sd
+}
+
+#' The spatial field factor of a fit's expected ignitions, on the grid to predict
+#'
+#' `fireSense_ignitionFit` stores, with `spatialField = "twoStage"`, `modelList$spatialField`: the field `f`
+#' (`fireSenseUtils::fitSpatialField()`), constant in time. The expected ignitions of each pixel are multiplied by
+#' `exp(f)` (`fireSenseUtils::spatialFieldFactor()`: 1 for a pixel the field does not reach, or `NA` in it, and for a fit
+#' without a field). The factor of every cell of `template` is made once per fit, rasterised and projected to the grid
+#' to predict, and kept in `mod$spatialFactor` for the following years; it is made again if the fit's field is not
+#' the kept one.
+#'
+#' @param fit A `fireSense_IgnitionFitted`.
+#' @param elf The fit's name in `ignitionFitsByELF()`, which keeps the factors of the ELFs apart.
+#' @param template `sim$ignitionFitRTM`, the grid to predict on.
+#' @return Numeric, one per cell of `template`; all 1 for a fit without a field.
+spatialFieldFactorOf <- function(fit, elf, template) {
+  field <- fit$modelList$spatialField
+  kept <- mod$spatialFactor[[elf]]
+  if (is.null(kept) || !identical(kept$field, field))
+    mod$spatialFactor[[elf]] <- list(field = field, factor = fireSenseUtils::spatialFieldFactor(field, template))
+  mod$spatialFactor[[elf]]$factor
 }
 
 #' The year climate multiplier of a fit's expected ignitions or escapes
